@@ -29,8 +29,7 @@ const normalizeGaugeName=name=>String(name||'').normalize('NFD')
  .replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/\s+/g,' ').trim();
 function mobileRainDashboard(gauges,readings,now=new Date()){
  const day=asDay(now);
- const month=day.slice(0,7);
- const monthly=new Map();
+ const accumulated=new Map();
  const groupIds={nh:new Set(),giles:new Set()};
  const byId=new Map();
  for(const gauge of gauges){
@@ -45,8 +44,8 @@ function mobileRainDashboard(gauges,readings,now=new Date()){
   const group=byId.get(reading.gaugeId);
   if(!group||!Number.isFinite(mm)||Number.isNaN(at.getTime()))continue;
   const readingDay=asDay(at);
-  if(readingDay.slice(0,7)===month)
-   monthly.set(reading.gaugeId,(monthly.get(reading.gaugeId)||0)+mm);
+  // Acumula todas as chuvas, mesmo de meses e anos anteriores.
+  accumulated.set(reading.gaugeId,(accumulated.get(reading.gaugeId)||0)+mm);
   let collection=dailyByGroup[group].get(readingDay);
   if(!collection){
    collection={sum:0,measured:new Set()};
@@ -64,7 +63,7 @@ function mobileRainDashboard(gauges,readings,now=new Date()){
   daily[group]={mean:count&&last?last.sum/count:0,count,
    measured:last?last.measured.size:0,day:lastDay};
  }
- return {monthly,daily};
+ return {accumulated,daily};
 }
 function lastCollectionLabel(day,now=new Date()){
  if(!day)return 'Sem coleta';
@@ -310,9 +309,9 @@ function render(){
   const rain=mobileRainDashboard(state.gauges,state.readings);
   const cards=[...state.gauges].sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')).map(g=>`<button
     class="quick-gauge-card" type="button" data-gauge="${esc(g.id)}"
-    aria-label="${esc(g.name)}, ${fmt(rain.monthly.get(g.id)||0)} milímetros neste mês. Registrar chuva">
+    aria-label="${esc(g.name)}, ${fmt(rain.accumulated.get(g.id)||0)} milímetros acumulados desde o início. Registrar chuva">
       <span class="quick-gauge-info"><strong class="quick-gauge-name">${esc(g.name)}</strong></span>
-      <span class="quick-gauge-amount"><strong>${fmt(rain.monthly.get(g.id)||0)}</strong><small>mm</small></span>
+      <span class="quick-gauge-amount"><strong>${fmt(rain.accumulated.get(g.id)||0)}</strong><small>mm</small></span>
     </button>`).join('');
   app.innerHTML=`<section class="quick-home">
      <div class="mobile-rain-overview" aria-label="Resumo das chuvas">
@@ -341,7 +340,7 @@ function render(){
          <span class="mobile-rain-note">${lastCollectionLabel(rain.daily.giles.day)} · ${rain.daily.giles.measured}/${rain.daily.giles.count} coletados</span>
        </div>
      </div>
-     <div class="quick-list-heading"><h2>PLUVIÔMETROS</h2><span>ACUMULADO MENSAL</span></div>
+     <div class="quick-list-heading"><h2>PLUVIÔMETROS</h2><span>ACUMULADO TOTAL</span></div>
      ${cards?`<div class="quick-gauges">${cards}</div>`:
       '<div class="empty quick-empty">Nenhum pluviômetro cadastrado. Cadastre os pluviômetros no desktop e sincronize este aparelho.</div>'}
    </section>`;
